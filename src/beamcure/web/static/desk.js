@@ -5,7 +5,7 @@ const code = document.body.dataset.endpoint;
 const endpoint = `/api/${code}`;
 const nav = [...document.querySelectorAll('[data-stage]')];
 let currentBatch = null;
-const order = {key:'单号',zone:'作业区',estimate:'估计',interval:'估计区间',state:'处置',cost:'用量',reason:'原因码',evidence:'处理依据',drivers:'主要影响项',missing:'缺测量',hits:'命中规则'};
+const order = {key:'单号',zone:'作业区',estimate:'估计',interval:'估计区间',state:'处置',cost:'用量',reason:'原因码',evidence:'处理依据',drivers:'主要影响项',missing:'缺测量',hits:'命中规则',cast_heat:'浇次',cast_window:'分窗'};
 const visibleOrder = ['key','zone','estimate','state','cost'];
 let ledger;
 let focus = 6;
@@ -120,6 +120,14 @@ function showDetail() {
     const panel = ledger.sections[focus];
     byId('detail-title').textContent = panel.title;
     byId('detail-note').textContent = panel.summary;
+    for (const [key,title] of [['cast_heat_rows','浇次去向'],['destination_rows','分窗去向'],['repress_rows','当班复压单']]) {
+        if (panel[key]?.length) {
+            const plan = node('details',undefined,'rejected');
+            plan.append(node('summary',`${title} · ${panel[key].length} 条`));
+            showTables(plan,panel[key]);
+            card.append(plan);
+        }
+    }
     if (panel.operating_rows?.length) {
         const plan = node('details',undefined,'rejected');
         plan.append(node('summary',`${panel.operating_title} · ${panel.operating_rows.length} 条`));

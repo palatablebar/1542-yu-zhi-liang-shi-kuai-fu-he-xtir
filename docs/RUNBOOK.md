@@ -16,3 +16,5 @@ docker compose exec -T app python -m beamcure.entry evaluate --input sample_data
 ```
 
 在网页筛选单号、作业区或原因，点击结果中的单号查看完整字段与处置证据。下载 JSON 可检视结果、对照原始资料摘要和模型特征版本。
+
+核对浇次时看两处：养护分窗环节的 `cast_heat_rows`（同浇次被移出的窗口和单号，原因 `CAST_HEAT_LEAKAGE`）与 `destination_rows`（每张留用单的浇次和去向）。试块核验环节的 `作业区` 行给出各区校准方式；标为 `人工复核（缺一类实绩）` 的区，其当班单统一转人工判读，不占工位。压机复检环节的 `repress_rows` 为按浇次重出的当班复压单，同一浇次的试块共列一张单。重排导入顺序后 `run_id`、`rows` 与各环节处置应保持一致。

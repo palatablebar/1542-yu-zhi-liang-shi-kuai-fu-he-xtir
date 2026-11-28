@@ -2786,6 +2786,22 @@
       "age_hours": 20
     },
     {
+      "key": "BC-SPLIT",
+      "cohort": "蒸养线一",
+      "day": 44,
+      "received": 45,
+      "revision": 1,
+      "result_day": 47,
+      "outcome": 0.0,
+      "observed": true,
+      "cure_min": 505,
+      "chamber_c": 44,
+      "binder_kg": 328,
+      "water_pct": 51,
+      "probe_gap": 6,
+      "age_hours": 24
+    },
+    {
       "key": "BC-CONFLICT",
       "cohort": "蒸养线一",
       "day": 95,

@@ -3,7 +3,7 @@ from collections import defaultdict
 from math import exp, fsum, isfinite, log, log1p
 from statistics import mean
 
-from .contracts import Verification, Assessment, CalibrationRow, ModelReport
+from .contracts import Verification, ZoneVerification, CalibrationBook, Assessment, CalibrationRow, ModelReport
 from .slices import replay_slices
 import numpy as np
 
@@ -61,13 +61,48 @@ def prepare_verification(pairs, *, coverage=.85):
     return Verification('press_scale', press_scale(mature), len(mature), positives)
 
 
+def prepare_zone_book(pairs):
+    """Fit one calibrated slope/offset per work zone.
+
+    A zone whose calibration window lacks either class cannot be pinned down;
+    it is carried as explicit manual review instead of borrowing a global slope.
+    """
+    by_zone = defaultdict(list)
+    for entry in pairs:
+        by_zone[entry.cohort].append(entry)
+    fallback = prepare_verification(pairs)
+    zones = []
+    for cohort in sorted(by_zone):
+        group = by_zone[cohort]
+        mature = [entry for entry in group if entry.observed and entry.outcome is not None]
+        positives = sum(entry.outcome == 1 for entry in mature)
+        zones.append(ZoneVerification(cohort, prepare_verification(group), positives, len(mature) - positives))
+    return CalibrationBook(tuple(zones), fallback)
+
+
+def zone_evidence(book, calibrations):
+    rows = []
+    for zone in book.zones:
+        seen = sum(1 for entry in calibrations if entry.cohort == zone.cohort)
+        rows.append({'作业区': zone.cohort, '校准单数': seen, '阳性例': zone.positives, '阴性例': zone.negatives,
+                     '校准方式': zone.label, '斜率': round(zone.anchor.parameters[0], 4) if zone.anchor.parameters else None,
+                     '偏置': round(zone.anchor.parameters[1], 4) if zone.anchor.parameters else None})
+    return rows
+
+
 def check_point(scored, anchor):
     if not isfinite(scored.score):
         raise ValueError('预测风险必须有限')
     value = clip_risk(scored.score)
-    if not anchor.parameters:
+    if isinstance(anchor, CalibrationBook):
+        fitted = anchor.anchor_for(scored.cohort)
+        uncertain = anchor.uncertain_zone(scored.cohort)
+    else:
+        fitted = anchor
+        uncertain = not fitted.parameters
+    if not fitted.parameters:
         return Assessment(scored,value,None,None,True)
-    return Assessment(scored, calibrated_press_scale(anchor.parameters,value),None,None,False)
+    return Assessment(scored, calibrated_press_scale(fitted.parameters,value),None,None,uncertain)
 
 
 def validate_predictions(scored, prepared):

@@ -137,3 +137,27 @@ def operating_group(assessments, progression):
         band=cube_load(source[work.key])
         cells[work.cohort,band] += work.cost
     return [{ '作业区': zone, '压力机档': band, '班组用量': total } for (zone,band),total in sorted(cells.items())]
+
+
+def repress_docket(rows):
+    """Re-issue the shift's retest-press docket, one order per casting heat.
+
+    Cubes of the same heat share a single docket so the workbench never shows two
+    repress orders for one pour; every cube of that heat stays listed.
+    """
+    heats = {}
+    for row in rows:
+        heat = row.get('cast_heat') or row['key']
+        heats.setdefault(heat, []).append(row)
+    docket = []
+    for heat in sorted(heats):
+        group = sorted(heats[heat], key=lambda row: row['key'])
+        dispatched = [row for row in group if row['state'] == '已分派']
+        if not dispatched:
+            continue
+        docket.append({'复压单': f'RP-{heat}', '浇次': heat, '作业区': group[0]['zone'],
+                       '单号': '、'.join(row['key'] for row in group),
+                       '试块数': len(group), '已排复压': len(dispatched),
+                       '用量': sum(row['cost'] for row in dispatched),
+                       '去向': '当班', '处置': sorted({row['state'] for row in group})})
+    return docket

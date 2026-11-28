@@ -49,3 +49,41 @@ def test_cutoff_confusion_counts_have_exact_boundaries(prediction):
     actual=boundary_diagnostics(verified,.5)
     assert (actual['实绩超线'],actual['估计超线'],actual['额外复测'],actual['漏查']) == (2,2,1,1)
     assert len(sector_replay(verified,.5)) == 5
+
+
+def _zone_point(prediction, cohort, key, score, outcome):
+    return replace(prediction, key=key, cohort=cohort, score=score, outcome=outcome, observed=True)
+
+
+def test_zone_calibration_book_keeps_zones_separate(prediction):
+    from beamcure.cube_validation.service import prepare_zone_book, check_point as grade
+    rows = ([_zone_point(prediction, '甲区', f'a{i}', i / 12, int(i >= 6)) for i in range(12)]
+            + [_zone_point(prediction, '乙区', f'b{i}', (i + 3) / 12, int(i >= 4)) for i in range(12)])
+    book = prepare_zone_book(rows)
+    assert book.method == 'zone_press_scale'
+    assert {zone.cohort for zone in book.zones} == {'甲区', '乙区'}
+    assert not any(zone.missing_class for zone in book.zones)
+    assert {grade(row, book).uncertain for row in rows} == {False}
+
+
+def test_zone_without_either_class_goes_to_manual_review(prediction):
+    from beamcure.cube_validation.service import prepare_zone_book, check_point as grade
+    rows = ([_zone_point(prediction, '甲区', f'a{i}', i / 12, int(i >= 6)) for i in range(12)]
+            + [_zone_point(prediction, '乙区', f'b{i}', (i + 3) / 12, 1) for i in range(12)])
+    book = prepare_zone_book(rows)
+    zone = book.zone('乙区')
+    assert zone.missing_class and zone.label == '人工复核（缺一类实绩）'
+    live = _zone_point(prediction, '乙区', 'live', .8, None)
+    assert grade(live, book).uncertain is True
+    calibrated = _zone_point(prediction, '甲区', 'live-a', .8, None)
+    assert grade(calibrated, book).uncertain is False
+
+
+def test_zone_evidence_reports_slopes_and_manual_flags(prediction):
+    from beamcure.cube_validation.service import prepare_zone_book, zone_evidence
+    rows = ([_zone_point(prediction, '甲区', f'a{i}', i / 12, int(i >= 6)) for i in range(12)]
+            + [_zone_point(prediction, '乙区', f'b{i}', (i + 3) / 12, 1) for i in range(12)])
+    book = prepare_zone_book(rows)
+    evidence = {row['作业区']: row for row in zone_evidence(book, rows)}
+    assert evidence['甲区']['校准方式'] == '试块校准' and evidence['甲区']['斜率'] is not None
+    assert evidence['乙区']['校准方式'] == '人工复核（缺一类实绩）' and evidence['乙区']['斜率'] is None

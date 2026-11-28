@@ -57,6 +57,7 @@ class Chronology:
     replay: tuple[BeamcureRecord, ...]
     live: tuple[BeamcureRecord, ...]
     excluded: tuple[tuple[str, str], ...]
+    cast_heats: tuple[dict, ...] = ()
 
     def partitions(self):
         return ('train', self.train), ('calibration', self.calibration), ('replay', self.replay), ('live', self.live)
@@ -66,3 +67,4 @@ class Chronology:
         keys.extend(key for key, _ in self.excluded)
         if len(keys) != total or len(set(keys)) != len(keys):
             raise ArithmeticError('分窗单据遗失或重复')
+

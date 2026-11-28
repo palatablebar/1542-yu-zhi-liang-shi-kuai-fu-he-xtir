@@ -50,8 +50,9 @@ def stage_at(index, details, records, issues=()):
     return {'key': code, 'title': title, 'summary': details, 'records': list(records), 'errors': list(issues)}
 
 
-def rows_for(plan, scored, vectors):
+def rows_for(plan, scored, vectors, heats=None):
     by_key = {item.key: item for item in scored}
+    heats = heats or {}
     factor_names = ('有效温时积', '胶材水负荷', '单位龄期梯度', '等效胶材量', '龄期温时代理')
     order = []
     for job in plan.jobs:
@@ -62,9 +63,11 @@ def rows_for(plan, scored, vectors):
         else:
             driver = ' · '.join(f'{amount:+.2f}' for amount in point.contributions)
         interval = ('–' if job.lower is None else f'{job.lower:.2f}–{job.upper:.2f}')
+        heat = heats.get(job.key, ('', '当班'))
         order.append({'key': job.key, 'zone': job.cohort, 'estimate': job.estimate, 'interval': interval,
                       'state': job.state, 'cost': job.cost, 'reason': job.reason, 'evidence': job.summary,
                       'drivers': driver, 'missing': len(point.missing), 'hits': list(job.rule_hits),
+                      'cast_heat': heat[0], 'cast_window': heat[1],
                       'measurements': dict(zip(('cure_min', 'chamber_c', 'binder_kg', 'water_pct', 'probe_gap', 'age_hours'), point.input_values, strict=True)),
                       'unmeasured': list(point.missing), 'operations': feature_service.business_factors(vectors[job.key])})
     return order
@@ -97,7 +100,7 @@ class ShiftDossier:
         for name, points in self.prepared.segments():
             if name != 'train':
                 predictions[name] = model_service.predict(self.forecaster,points,self.feature_stamp.fingerprint)
-        checked = calibration_service.prepare_verification(predictions['calibration'])
+        checked = calibration_service.prepare_zone_book(predictions['calibration'])
         return checked, predictions
 
     def verification(self, observed, calibration):
@@ -135,8 +138,10 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
         {'label': '额度结余', 'value': allocation.balance},
     ]
     vectors = {item.key: item for item in features.live}
-    row_list = rows_for(allocation, scored, vectors)
+    destinations = cohort_service.heat_destinations(windows)
+    row_list = rows_for(allocation, scored, vectors, destinations)
     operating_rows = dispatch_service.operating_ledger(row_list)
+    repress_rows = dispatch_service.repress_docket(row_list)
     overtime = calibration_service.boundary_diagnostics(evaluated, 0.49)
     sector = calibration_service.sector_replay(evaluated, 0.49)
     operating_shift = monitor_service.shop_floor_shift(features.train, features.live)
@@ -144,18 +149,23 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
     features_glance = feature_service.feature_evidence(state) + feature_service.measure_review(features)
     weight_rows = [{'量测': key, '取值': value} for key, value in kernel.evidence]
     ignored = [issue.evidence() for issue in intake.issues]
+    cast_rows = cohort_service.cast_heat_evidence(windows)
     details = [
         stage_at(0, f'接收 {intake.source_rows} 条，采用 {len(intake.entries)} 条', intake_service.preliminary_evidence(intake), ignored),
-        stage_at(1, f'拟合 {len(windows.train)} 条，校准 {len(windows.calibration)} 条，回放 {len(windows.replay)} 条', cohort_service.window_evidence(windows) + cohort_service.readiness_evidence(windows, as_of)),
+        stage_at(1, f'拟合 {len(windows.train)} 条，校准 {len(windows.calibration)} 条，回放 {len(windows.replay)} 条', cohort_service.window_evidence(windows) + cohort_service.readiness_evidence(windows, as_of) + cast_rows),
         stage_at(2, '特征转换版本 ' + state.fingerprint, features_glance),
         stage_at(3, kernel.name, weight_rows + model_service.inspection_rows(kernel, features) + comparison_rows(scored)),
-        stage_at(4, f'{fitted_calibration.method} · {performance.status} · {performance.count} 条回放实绩', calibration_service.calibration_evidence(performance) + [overtime] + sector),
+        stage_at(4, f'{fitted_calibration.method} · {performance.status} · {performance.count} 条回放实绩', calibration_service.calibration_evidence(performance) + calibration_service.zone_evidence(fitted_calibration, features.calibration) + [overtime] + sector),
         stage_at(5, f'{drift.status} · {len(drift.domain)} 张单据需外推判读', monitor_service.shift_evidence(drift, coverage) + operating_shift),
         stage_at(6, f'本班占用 {allocation.capacity-allocation.balance} / {allocation.capacity} 个工位单位', dispatch_service.action_evidence(allocation) + dispatch_service.operating_group(checked_live, allocation)),
         stage_at(7, f'处置凭证 {closed.stamp} · 额度守恒', audit_service.reconciliation_evidence(closed) + field_evidence['执行业务单']),
     ]
+    details[1]['cast_heat_rows'] = cast_rows
+    details[1]['destination_rows'] = cohort_service.destination_evidence(windows)
     details[6]['operating_rows'] = operating_rows
     details[6]['operating_title'] = '试块见证排组'
+    details[6]['repress_rows'] = repress_rows
+    details[6]['repress_title'] = '当班复压单'
     points = [{'label': row['key'], 'value': row['estimate'], 'state': row['state'], 'zone': row['zone'],
                'upper': row['interval'], 'cost': row['cost']} for row in sorted(row_list, key=lambda row: row['key'])]
     def estimate(vector):

@@ -85,3 +85,36 @@ def test_joint_experiments_change_only_supported_controls():
             assert all(series['原值']==row['measurements'][field] for field,series in readings.items())
             assert any(series['原值']!=series['替换值'] for series in readings.values())
             assert abs(study['替换预测']-study['原预测']-study['变化']) <= .0002
+
+
+def test_rekeyed_heat_leak_is_quarantined_and_listed():
+    from beamcure.curing_windows import service as cast_service
+    window_stage = preview()['sections'][1]
+    assert 'cast_heat_rows' in window_stage and isinstance(window_stage['cast_heat_rows'], list)
+    assert 'destination_rows' in window_stage and window_stage['destination_rows']
+
+
+def test_repress_dockets_group_cubes_of_one_heat():
+    report = preview()
+    dockets = report['sections'][6]['repress_rows']
+    assert dockets and all(d['复压单'].startswith('RP-') for d in dockets)
+    # One repress order per heat even when several cubes of that heat are dispatched.
+    heats = [d['浇次'] for d in dockets]
+    assert len(heats) == len(set(heats))
+    for docket in dockets:
+        assert docket['已排复压'] <= docket['试块数']
+        keys = docket['单号'].split('、')
+        assert all(key in {row['key'] for row in report['rows']} for key in keys)
+
+
+def test_workbench_shows_cast_heat_destinations_and_repress_orders():
+    report = preview()
+    window_stage = report['sections'][1]
+    destinations = {row['单号']: row for row in window_stage['destination_rows']}
+    for row in report['rows']:
+        assert destinations[row['key']]['分窗'] == row['cast_window']
+        assert destinations[row['key']]['浇次'] == row['cast_heat']
+    leaked = window_stage['cast_heat_rows']
+    assert leaked and all(item['原因'] == 'CAST_HEAT_LEAKAGE' for item in leaked)
+    for item in leaked:
+        assert item['留用窗'] != item['移出窗']

@@ -16,6 +16,7 @@ AI/ML · 传统ML · 中型
 | M6 | 配比变化 | 差异定位和外推审查 | `src/beamcure/recipe_shift/service.py` | `tests/test_recipe_shift.py` |
 | M7 | 压机复检 | 硬规则与额度分配 | `src/beamcure/retest_press/service.py` | `tests/test_retest_press.py` |
 | M8 | 拆模凭证 | 单据及额度证据 | `src/beamcure/casting_release/service.py` | `tests/test_casting_release.py` |
+| M9 | 浇次核验 | 浇次去重、分区校准与复压单 | `src/beamcure/curing_windows/service.py` | `tests/test_cast_heat.py` |
 
 ## 深度登记
 
@@ -30,3 +31,8 @@ AI/ML · 传统ML · 中型
 | TRAP-44 | 校准样本不足 | 分派前转人工判读并保留原因 | `src/beamcure/cube_validation/service.py` | `tests/test_cube_validation.py::test_empty_calibration_requires_review` |
 | TRAP-53 | 单条推断与混批 | 复用冻结参数，各条估计完全一致 | `src/beamcure/strength_classifier/service.py` | `tests/test_strength_classifier.py::test_input_batch_invariance` |
 | TRAP-54 | 特征版本与模型不配对 | 拒绝继续推断并要求重拟合 | `src/beamcure/strength_classifier/service.py` | `tests/test_strength_classifier.py::test_mismatched_model_input_version_fails` |
+| TRAP-61 | 同浇次换单号重出 | 只在一窗留用，其余窗以 `CAST_HEAT_LEAKAGE` 隔离，换序一致 | `src/beamcure/curing_windows/service.py` | `tests/test_cast_heat.py::test_rekeyed_heat_moves_out_of_later_window` |
+| TRAP-62 | 同浇次不同试块同窗 | 留用窗内各试块各自计入，不并单 | `src/beamcure/curing_windows/service.py` | `tests/test_cast_heat.py::test_same_heat_cubes_each_count_in_retained_window` |
+| TRAP-63 | 缺测单误并浇次 | 五项量测不全不参与归并 | `src/beamcure/curing_windows/service.py` | `tests/test_cast_heat.py::test_partial_profile_is_never_quarantined` |
+| TRAP-64 | 某区校准缺一类实绩 | 该区当班单转人工判读，不借外区斜率，不扣工位 | `src/beamcure/cube_validation/service.py` | `tests/test_cast_heat.py::test_zone_missing_a_class_routes_to_manual_review_without_spending_capacity` |
+| TRAP-65 | 同浇次多张复压单 | 按浇次重出单张复压单，换序结果一致 | `src/beamcure/retest_press/service.py` | `tests/test_casting_release.py::test_reissued_repress_docket_is_stable_under_reordering` |

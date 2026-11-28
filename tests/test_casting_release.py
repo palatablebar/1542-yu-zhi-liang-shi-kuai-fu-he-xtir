@@ -40,3 +40,18 @@ def test_sample_settlement_counts_match_worklist():
 
 def test_repeat_results_are_identical():
     assert preview() == preview()
+
+
+def test_reissued_repress_docket_is_stable_under_reordering():
+    from beamcure.retest_press.service import repress_docket
+    rows = [
+        {'key': 'B-2', 'zone': '甲区', 'state': '已分派', 'cost': 1, 'cast_heat': 'H1'},
+        {'key': 'A-1', 'zone': '甲区', 'state': '已分派', 'cost': 2, 'cast_heat': 'H1'},
+        {'key': 'C-3', 'zone': '乙区', 'state': '已分派', 'cost': 1, 'cast_heat': 'H2'},
+        {'key': 'D-4', 'zone': '乙区', 'state': '观察', 'cost': 1, 'cast_heat': 'H3'},
+    ]
+    forward = repress_docket(rows)
+    backward = repress_docket(list(reversed(rows)))
+    assert forward == backward
+    assert {row['复压单'] for row in forward} == {'RP-H1', 'RP-H2'}
+    assert forward[0]['单号'] == 'A-1、B-2' and forward[0]['用量'] == 3
